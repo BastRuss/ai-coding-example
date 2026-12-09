@@ -15,7 +15,7 @@
 
 | ID | Feature | Description | Priority | Dependencies | Status | Spec | Created |
 |----|---------|-------------|----------|--------------|--------|------|---------|
-| PROJ-1 | Category Management | Create, edit and delete income and expense categories; a German default set is provided | P0 | None | Architected | [PROJ-1-category-management.md](PROJ-1-category-management.md) | 2026-12-09 |
+| PROJ-1 | Category Management | Create, edit and delete income and expense categories; a German default set is provided | P0 | None | Approved | [PROJ-1-category-management.md](PROJ-1-category-management.md) | 2026-12-09 |
 | PROJ-2 | Transaction Management | Add, edit and delete transactions manually; list with a month filter | P0 | PROJ-1 | Roadmap | - | 2026-12-09 |
 | PROJ-3 | Monthly Budget Planning | Set a monthly limit per category; copy budgets from the previous month | P0 | PROJ-1 | Roadmap | - | 2026-12-09 |
 | PROJ-4 | Budget vs. Actual Dashboard | Spent vs. planned per category for a chosen month, with over-budget warnings | P0 | PROJ-2, PROJ-3 | Roadmap | - | 2026-12-09 |

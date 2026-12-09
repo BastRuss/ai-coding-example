@@ -1,6 +1,6 @@
 # PROJ-1: Category Management
 
-## Status: Architected
+## Status: Approved
 **Created:** 2026-12-09
 **Last Updated:** 2026-12-09
 
@@ -265,8 +265,153 @@ Kategorien Page (/kategorien)
 - **Unit tests (Vitest):** the data store (load, save, first-start defaults, version, save failure), name validation (trim, length, uniqueness per level, case), and delete-with-reassignment rules.
 - **E2E (Playwright):** first start shows defaults, create/edit/move/delete flows, persistence after reload, and the mobile layout.
 
+## Implementation Notes (Frontend)
+_Added by /frontend on 2026-12-09_
+
+**What was built**
+- **App shell:** `src/components/app-shell.tsx`, `app-sidebar.tsx` and `providers.tsx`. Sidebar with a "Kategorien" entry (it becomes a sheet on mobile), a theme provider (light/dark follows the system setting), and a toast area. `<html lang="de">`. The start page `/` redirects to `/kategorien` until the dashboard (PROJ-4) exists.
+- **Data store:** `src/lib/data-store/` (pure logic, unit-tested) and `src/components/data-store-provider.tsx` (React Context).
+  - One storage key, `budget-dashboard:data`, with `schemaVersion: 1`, an `initialized` marker and `categories`.
+  - `update(change)` saves first and only then shows the change. If saving fails, an error toast appears and nothing changes on screen.
+  - Other tabs pick up changes through the browser's `storage` event.
+- **Plug-in point for later features:** `CATEGORY_USAGE_HANDLERS` in `src/lib/data-store/category-usage.ts`. PROJ-2, PROJ-3 and PROJ-6 each add one handler (`count` + `onDelete`). The list is empty for now, so usage is always 0.
+- **Category logic:** `src/lib/data-store/category-rules.ts`. Validation, alphabetical tree with German collation (Ä sorts with A), color inheritance, create/update/move/type change, and delete with replacement.
+- **UI:** `src/components/categories/`. Page with Ausgaben/Einnahmen tabs, list with an actions menu per row, form dialog (create main or sub, edit, move, color picker with "Wie Hauptkategorie"), delete dialog (simple or extended with subcategory list, usage counts and replacement picker), loading skeleton, per-tab empty state, and warning banners.
+- **Route:** `src/app/kategorien/page.tsx`.
+
+**Deviations / additions to the spec**
+- **Unreadable stored data:** a fourth storage state beyond the spec's edge cases. This covers corrupted data or data saved by a newer app version. The app shows a red banner, works from defaults in memory, and never overwrites the stored data.
+- **Main category names are unique across both types:** "Gehalt" can't exist as both an expense and an income main category. This follows the spec wording ("unique among main categories") and avoids look-alike entries in pickers.
+- **Name field:** accepts up to 60 typed characters, so the "max 40" error message can be shown, as the spec's acceptance criterion requires. A live counter shows the length.
+- **Delete dialog without usage:** if the category is unused but has subcategories, the dialog lists the subcategories but shows no replacement picker, since there is nothing to move.
+
+**Tooling changes**
+- `tailwind.config.ts`: `src/lib/**` added to the Tailwind content paths, because the palette class names live there.
+- `src/test/setup.ts`: an in-memory `localStorage`/`sessionStorage` for tests. Node 25+ has its own global `localStorage`, which hides jsdom's and is undefined without a storage file.
+
+**Verification**
+- `npm test`: 32 unit tests pass (`category-rules.test.ts`, `storage.test.ts`).
+- `npm run build`: passes, including the TypeScript check.
+- ESLint (run with a temporary flat config): no findings in the new code. The template's lint setup itself is broken, which was already the case before this feature: `next lint` no longer exists in Next 16, and `.eslintrc.json` isn't read by ESLint 9. There is also one existing error in the shadcn file `ui/sidebar.tsx` (`Math.random` in `SidebarMenuSkeleton`, unused).
+- No E2E tests written yet; planned for /qa.
+
 ## QA Test Results
-_To be added by /qa_
+
+**Tested:** 2026-12-09
+**App URL:** http://localhost:3000/kategorien
+**Tester:** QA Engineer (AI)
+**Code under test:** uncommitted working tree on `main` (frontend not yet committed)
+
+### Test Setup
+- **Unit tests (Vitest):** 32/32 pass (`src/lib/data-store/category-rules.test.ts`, `storage.test.ts`)
+- **E2E tests (Playwright):** `tests/PROJ-1-category-management.spec.ts`, 33 tests. **66/66 pass** across 2 runs:
+  - Desktop Edge, 1440×900
+  - Mobile Pixel 7 viewport with touch, 412px wide (one test also checks 375px)
+- **Browser note:** Playwright's own browsers could not be installed on this PC; unpacking stalled twice, probably because of antivirus. The suite was therefore run against the system-installed **Microsoft Edge** (Chromium-based) via a temporary config. Firefox and real Safari/WebKit (the repo config's "Mobile Safari" project) were **not tested**.
+- Every E2E test fails if the page throws a JavaScript error (catches hydration problems).
+
+### Acceptance Criteria Status
+
+#### AC Erststart & Standardkategorien (3/3)
+- [x] First start creates the full German default set with types and colors
+- [x] Deleted defaults are not recreated after reload
+- [x] With no categories, each tab shows an empty state with "Kategorie anlegen", which creates a category of that tab's type
+
+#### AC Anzeige (4/4)
+- [x] Ausgaben and Einnahmen shown separately (tabs)
+- [x] Main categories alphabetical (German collation: "Ärzte" after "Abos"); subcategories indented and alphabetical below
+- [x] Color dot visible next to each name
+- [x] Data unchanged after reload
+
+#### AC Anlegen (4/4)
+- [x] New main category appears immediately in the right place and section
+- [x] Subcategory inherits type; no type field is shown
+- [x] Subcategory without a chosen color uses the main category's color
+- [x] "Abbrechen" saves nothing
+
+#### AC Validierung (5/5)
+- [x] Empty or whitespace-only name → "Bitte einen Namen eingeben"
+- [x] More than 40 characters → length error, not saved
+- [x] "freizeit " as a duplicate of "Freizeit" → "Diese Kategorie existiert bereits"
+- [x] The same subcategory name under a different main category is allowed
+- [x] Leading and trailing spaces are removed
+
+#### AC Bearbeiten (4/5, 1 deferred)
+- [x] Name and color changes shown immediately
+- [x] Moving a subcategory offers only main categories of the same type
+- [x] Moving to a main category with a same-named subcategory is refused
+- [x] Type change of an unused main category moves it together with its subcategories
+- [ ] DEFERRED: Type field locked when the category is in use. This can't be tested until PROJ-2, PROJ-3 or PROJ-6 create usage. The lock logic exists, but no test covers it.
+
+#### AC Löschen (3/8, 5 deferred)
+- [x] Unused category without subcategories: confirmation, then removed
+- [x] Main category with subcategories: dialog lists them, all are deleted. The "replacement applies to all" part is deferred.
+- [x] "Abbrechen" leaves everything unchanged
+- [ ] DEFERRED: Dialog shows counts of affected transactions, budgets and rules
+- [ ] DEFERRED: Chosen replacement receives the transactions
+- [ ] DEFERRED: No replacement → transactions become "Unkategorisiert"
+- [ ] DEFERRED: Budgets and rules of deleted categories are removed
+- [ ] DEFERRED: Replacement list excludes the deleted category and its subcategories. The list logic is unit-tested (`getReplacementCandidates`), but the dialog only shows it when usage > 0.
+
+The deferred criteria all depend on usage data, which doesn't exist until PROJ-2, PROJ-3 and PROJ-6 add their handlers. A unit test confirms that deletion passes all affected ids and the replacement to the handlers. **Re-test them in the QA of PROJ-2.**
+
+#### AC Speicherfehler (1/1)
+- [x] Storage full on save → "Speichern fehlgeschlagen" toast; the dialog stays open with the input; the list is unchanged
+
+### Edge Cases Status
+- [x] **EC-1:** Storage unavailable at start → warning banner, defaults usable for the session
+- [x] **EC-2:** All categories deleted → empty state. "Unkategorisiert" in transactions belongs to PROJ-2.
+- [x] **EC-3:** Only one category of a type left → no replacement candidates (unit test). The dialog part is deferred, as above.
+- [x] **EC-4:** Two tabs → a change in one tab appears in the other without reload
+- [x] **EC-5:** Names differing only in case or spacing are treated as duplicates
+- [x] **EC-6:** 40-character name at 375px → truncated, no horizontal scrolling
+- [ ] **EC-7:** Moving a subcategory keeps its transactions and budgets. DEFERRED to PROJ-2/PROJ-3.
+- [x] **EC-8:** Deleting a subcategory removes only that subcategory
+- [x] **EC-9:** Main category color change → inheriting subcategories follow; subcategories with their own color keep it
+- [x] **EC-10:** Before PROJ-2, PROJ-3 and PROJ-6, usage is always 0; type never locked; no replacement step
+- [x] **Extra:** Corrupted stored data → red banner; the stored value stays untouched after edits
+- [x] **Extra:** `/` redirects to `/kategorien`
+- [x] **Extra:** Mobile: the sidebar opens as a slide-out menu via the header button
+
+### Security Audit Results
+- [x] **Authentication / authorization:** not applicable. There are no accounts and no server; all data stays in the user's own browser (PRD decision).
+- [x] **XSS:** the name `<img src=x onerror=alert(1)>` is shown as plain text in the list, the tooltip and the delete dialog. No script runs and no `<img>` element is created (E2E test). The code has no `dangerouslySetInnerHTML`, `innerHTML` or `eval`.
+- [x] **Tampered storage:** invalid or foreign data in localStorage is rejected by schema checks and is not rendered or overwritten.
+- [x] **Secrets:** no environment variables, API keys or Supabase references in the new code or the client bundle (`.next/static` scanned).
+- [x] **Network:** the feature makes no network requests, so no data leaves the device.
+- [x] **Rate limiting:** not applicable (no server).
+- [ ] **Note for /deploy:** no security headers or Content-Security-Policy are configured yet. These are handled by the /deploy checklist; not a PROJ-1 bug.
+
+### Bugs Found
+
+#### BUG-1: `npm test` fails because Vitest also runs the Playwright E2E files
+- **Severity:** Medium
+- **Steps to Reproduce:**
+  1. Have any file in `tests/` (e.g. `tests/PROJ-1-category-management.spec.ts`)
+  2. Run `npm test`
+  3. Expected: Vitest runs only the unit tests; all pass
+  4. Actual: "Test Files 1 failed". Vitest loads the Playwright file and crashes with "Playwright Test did not expect test.beforeEach() to be called here". The 32 unit tests themselves pass.
+- **Cause:** `vitest.config.ts` has no `include`/`exclude`, so it picks up `tests/*.spec.ts`.
+- **Priority:** Fix before deployment (the /deploy checks run `npm test`)
+
+#### BUG-2: `npm run lint` does not work (template tooling, existed before this feature)
+- **Severity:** Low
+- **Steps to Reproduce:** Run `npm run lint`. It fails with "Invalid project directory provided … lint".
+- **Cause:** Next 16 removed `next lint`, and ESLint 9 ignores `.eslintrc.json`. With a flat config, the shadcn file `src/components/ui/sidebar.tsx` also reports one error (`Math.random` during render in `SidebarMenuSkeleton`, which the app doesn't use).
+- **Priority:** Fix in next sprint (migrate to `eslint.config.mjs`, change the script to `eslint .`)
+
+#### BUG-3: Playwright output folders are not in `.gitignore`
+- **Severity:** Low
+- **Steps to Reproduce:** Run `npm run test:e2e`, then `git status`: `test-results/` (and `playwright-report/` with the html reporter) show up as untracked.
+- **Priority:** Nice to have (risk of committing test artifacts)
+
+### Summary
+- **Acceptance Criteria:** 24/30 passed, 0 failed, 6 deferred (need usage data from PROJ-2, PROJ-3, PROJ-6)
+- **Bugs Found:** 3 total (0 critical, 0 high, 1 medium, 2 low)
+- **Security:** Pass (one deployment note: security headers)
+- **Cross-browser:** Chromium/Edge only; Firefox and Safari not tested
+- **Production Ready:** YES, with no critical or high bugs. BUG-1 should be fixed before running /deploy.
+- **Recommendation:** Fix BUG-1, then deploy. Re-test the 6 deferred criteria in the QA for PROJ-2.
 
 ## Deployment
 _To be added by /deploy_
