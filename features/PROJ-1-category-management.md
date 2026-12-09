@@ -1,6 +1,6 @@
 # PROJ-1: Category Management
 
-## Status: Approved
+## Status: Deployed
 **Created:** 2026-12-09
 **Last Updated:** 2026-12-09
 
@@ -170,6 +170,9 @@ Each default main category gets a distinct color from the palette. Every default
 | Form validation with Zod + react-hook-form (already installed) | Project standard; one set of rules for errors in the form and checks before saving | 2026-12-09 |
 | No new packages | Everything needed (UI components, icons, forms, toasts) is already in the template | 2026-12-09 |
 | App shell with sidebar navigation; categories at "/kategorien"; page language set to German | Later features (Transaktionen, Budgets, Dashboard, Import) get their own sidebar entries; the shadcn sidebar is already installed | 2026-12-09 |
+| Security headers (X-Frame-Options, X-Content-Type-Options, Referrer-Policy, HSTS) in `next.config.ts`; no Content-Security-Policy yet | Standard protection from docs/production/security-headers.md. A CSP needs careful testing (Next.js inline scripts) and can follow later in report-only mode | 2026-12-09 |
+| No error tracking (Sentry skipped) | Sentry would send error reports (URLs, browser info, stack traces) to a third party, which goes against the PRD promise that no data leaves the device. Vercel's logs cover build and server errors | 2026-12-09 |
+| Hosting on Vercel (Hobby), auto-deploy from GitHub `main`, no environment variables | Static app with no backend; the template's Supabase keys are not used | 2026-12-09 |
 
 ---
 <!-- Sections below are added by subsequent skills -->
@@ -416,4 +419,30 @@ The deferred criteria all depend on usage data, which doesn't exist until PROJ-2
 - **Recommendation:** Deploy. Re-test the 6 deferred criteria in the QA for PROJ-2.
 
 ## Deployment
-_To be added by /deploy_
+
+**Production URL:** https://ai-coding-example.vercel.app (start page redirects to `/kategorien`)
+**Deployed:** 2026-12-09
+**Platform:** Vercel (Hobby), auto-deploy on push to GitHub `main` (BastRuss/ai-coding-example)
+**Deployed commit:** `3cd02c4` (chore(PROJ-1): Add security headers for production)
+**Git tag:** `v1.0.0-PROJ-1`
+**Environment variables:** none required
+
+### Pre-Deployment Checks
+- [x] `npm run build` passes locally
+- [ ] `npm run lint`: still broken (BUG-2, Low, template tooling). The new code was linted with a temporary flat config: no findings.
+- [x] QA approved; no critical or high bugs (BUG-1 and BUG-3 fixed)
+- [x] `npm test`: 32/32 pass
+- [x] No secrets in git (only `.env.local.example` is tracked); the feature uses no environment variables
+- [x] Database migrations: not applicable (no backend)
+- [x] All code committed and pushed to `origin/main`
+
+### Post-Deployment Verification
+- [x] Production URL loads (HTTP 200); `/` redirects (307) to `/kategorien`; `lang="de"`
+- [x] Security headers present in production: X-Frame-Options, X-Content-Type-Options, Referrer-Policy, Strict-Transport-Security
+- [x] Full E2E suite run against production: **66/66 pass** (Edge desktop 1440px and Edge mobile Pixel 7 viewport). This includes no JavaScript errors in the page.
+- [x] Database / auth checks: not applicable
+- [ ] Lighthouse: not measured. The Lighthouse CLI couldn't launch Edge on the dev PC. Manual check: Edge DevTools → Lighthouse on the production URL (target > 90).
+- [ ] Error tracking: deliberately not set up (see Technical Decisions)
+
+### Rollback
+Vercel Dashboard → Deployments → previous deployment → "…" → "Promote to Production".
