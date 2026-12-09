@@ -1,6 +1,6 @@
 # PROJ-1: Category Management
 
-## Status: Planned
+## Status: Architected
 **Created:** 2026-12-09
 **Last Updated:** 2026-12-09
 
@@ -132,9 +132,10 @@ Each default main category gets a distinct color from the palette. Every default
 - Colors in the palette must be distinguishable from each other and readable in light and dark mode.
 
 ## Open Questions
-- [ ] How many colors should the fixed palette have (proposal: 10–12)? To be settled in /architecture or /frontend.
-- [ ] Should there be an upper limit on the number of categories (e.g. 100)? No need found so far.
-- [ ] Where does category management sit in the navigation (its own page vs. a settings area)? To be decided in /architecture.
+- [x] How many colors should the fixed palette have? → 12 named colors (see Tech Design)
+- [x] Should there be an upper limit on the number of categories? → No hard limit; storage use is negligible (a few KB even for hundreds of categories)
+- [x] Where does category management sit in the navigation? → Its own page "Kategorien" in a shared app sidebar (see Tech Design)
+- [ ] Exact color values of the 12-color palette (light and dark mode) need a visual check during /frontend
 
 ## Decision Log
 
@@ -157,12 +158,112 @@ Each default main category gets a distinct color from the palette. Every default
 <!-- Added by /architecture -->
 | Decision | Rationale | Date |
 |----------|-----------|------|
+| Browser storage (localStorage), no server | Set in the PRD: private, free, no accounts. Category data is tiny | 2026-12-09 |
+| One shared, versioned "data store" for all app data, not one storage key per feature | Delete-with-reassignment must change categories, transactions, budgets and rules in one step; PROJ-7 backup needs one consistent snapshot; the version number allows later data migrations | 2026-12-09 |
+| App-wide state container (React Context) wrapping all pages | Every later feature (transactions, budgets, dashboard) needs the categories; changes appear everywhere instantly without reloads | 2026-12-09 |
+| Sync between open tabs via the browser's storage-change signal | Covers the two-tabs edge case: the other tab picks up the new data automatically instead of overwriting it with an old copy | 2026-12-09 |
+| Colors stored as palette names (e.g. "blue"), not color codes | The same name can show a lighter or darker shade in dark mode; the palette can be tuned later without migrating data | 2026-12-09 |
+| Subcategory color "inherit" stored as "no own color" | Matches the spec: inheriting subcategories follow a later color change of their main category | 2026-12-09 |
+| "Unkategorisiert" is not stored as a category; it means "no category assigned" | It can't be edited or deleted by accident and needs no special cases in the category list | 2026-12-09 |
+| A "first start done" marker in storage | Ensures default categories are created only once, even if the user later deletes all of them | 2026-12-09 |
+| Usage counts come from a shared lookup that later features plug into | PROJ-1 can be built now (counts are 0); PROJ-2, PROJ-3 and PROJ-6 add their data without changing category management | 2026-12-09 |
+| Form validation with Zod + react-hook-form (already installed) | Project standard; one set of rules for errors in the form and checks before saving | 2026-12-09 |
+| No new packages | Everything needed (UI components, icons, forms, toasts) is already in the template | 2026-12-09 |
+| App shell with sidebar navigation; categories at "/kategorien"; page language set to German | Later features (Transaktionen, Budgets, Dashboard, Import) get their own sidebar entries; the shadcn sidebar is already installed | 2026-12-09 |
 
 ---
 <!-- Sections below are added by subsequent skills -->
 
 ## Tech Design (Solution Architect)
-_To be added by /architecture_
+
+### Overview
+PROJ-1 is frontend-only. All data stays in the user's browser. This feature also lays two foundations that later features reuse:
+1. **The app shell:** a sidebar layout with navigation, which every later page sits in.
+2. **The shared data store:** one place that loads, saves and versions all app data (categories now; transactions, budgets and rules later).
+
+### A) Component Structure
+
+```
+App Shell (wraps every page)
++-- Sidebar Navigation
+|   +-- "Kategorien" (active)          <- later: Dashboard, Transaktionen, Budgets, Import, Backup
++-- Data Store Provider                <- loads data once, saves every change, syncs open tabs
++-- Toast area                         <- success / error messages (e.g. "Speichern fehlgeschlagen")
+
+Kategorien Page (/kategorien)
++-- Page header: title + "Kategorie anlegen" button
++-- Storage warning banner             <- only if browser storage is unavailable
++-- Tabs or two sections: "Ausgaben" | "Einnahmen"
+|   +-- Category List (alphabetical)
+|   |   +-- Main Category Row
+|   |   |   +-- color dot, name (long names truncated, tooltip shows full name)
+|   |   |   +-- actions menu: Bearbeiten, Unterkategorie anlegen, Löschen
+|   |   |   +-- Subcategory Rows (indented, alphabetical)
+|   |   |       +-- color dot, name, actions menu: Bearbeiten, Löschen
+|   +-- Empty State                    <- "Noch keine Kategorien" + "Kategorie anlegen"
++-- Category Form Dialog (create + edit)
+|   +-- Name field (max 40, live error messages)
+|   +-- Type choice (Ausgabe / Einnahme) <- hidden for subcategories, locked with a note when in use
+|   +-- Main category picker            <- subcategories only; same type only
+|   +-- Color picker (12 swatches; subcategories also offer "wie Hauptkategorie")
+|   +-- Speichern / Abbrechen
++-- Delete Dialog
+    +-- Simple confirmation             <- unused, no subcategories
+    +-- Extended version                <- in use or has subcategories
+        +-- list of subcategories deleted with it
+        +-- counts: X Transaktionen, Y Budgets, Z Regeln
+        +-- replacement picker (same type, excluding the deleted ones) or "Unkategorisiert"
+        +-- Löschen / Abbrechen
+```
+
+**shadcn/ui components used (all already installed):** Sidebar, Card, Tabs, Button, Dialog, Alert Dialog, Form, Input, Label, Radio Group, Select, Dropdown Menu, Tooltip, Badge, Alert, Sonner (toasts).
+
+**New custom pieces:** Color Swatch Picker (small grid of 12 round buttons), Category List Row, and the Delete Dialog logic. No shadcn component is recreated.
+
+### B) Data Model (plain language)
+
+**Each category has:**
+- Unique ID (generated by the browser)
+- Name (1–40 characters, stored trimmed)
+- Type: Ausgabe or Einnahme (for subcategories, always equal to the main category's type)
+- Color: one of 12 palette names. Subcategories may also have "no own color", meaning they use the main category's color.
+- Parent: empty for main categories; the main category's ID for subcategories
+- Created and last-changed timestamps
+
+**Shared data store (one storage entry in the browser):**
+- Schema version (starts at 1; lets later versions upgrade old data safely)
+- "First start done" marker
+- Categories list
+- Later features add: transactions (PROJ-2), budgets (PROJ-3), rules and CSV mappings (PROJ-5/6)
+
+**"Unkategorisiert"** is not a stored category. A transaction without a category ID is shown as "Unkategorisiert".
+
+**Color palette (12 names):** Rot, Orange, Bernstein, Gelb, Limette, Grün, Türkis, Cyan, Blau, Indigo, Violett, Pink. Each has a shade for light mode and one for dark mode. The exact values are checked in /frontend.
+
+**Usage lookup:** a single shared question, "how many transactions, budgets and rules use these categories?". PROJ-1 answers 0 for everything. PROJ-2, PROJ-3 and PROJ-6 add their counts later. The same applies to "reassign or remove": delete-with-reassignment calls each feature's part, and the whole change is saved in one step, so the data is never left half-updated.
+
+### C) Key Flows
+
+**First start:** the store finds no saved data, creates the default set, sets the "first start done" marker and saves. On later starts, saved data is loaded and the defaults are never recreated.
+
+**Save:** every change updates the screen immediately and writes the whole store to the browser storage. If writing fails (storage full or blocked), the change is undone on screen and an error toast appears.
+
+**Two tabs:** when another tab saves, this tab receives the browser's storage-change signal and reloads its data.
+
+**Storage unavailable** (e.g. strict private mode): the app runs with the defaults in memory and shows a warning banner that changes won't be kept.
+
+### D) Tech Decisions (summary for the PM)
+- **No server:** your data never leaves the device, there are no running costs, and nothing needs to be set up. The trade-off, losing data if the browser is cleared, is covered by the backup feature (PROJ-7).
+- **One shared data store from day one:** deleting a category touches transactions, budgets and rules at the same time, and the backup needs everything in one file. Building that store now avoids a rebuild later.
+- **Colors saved by name:** dark mode and later palette tweaks work without touching saved data.
+- **Built for later features:** usage counts and reassignment are designed as plug-in points, so PROJ-2, PROJ-3 and PROJ-6 extend PROJ-1 instead of changing it.
+
+### E) Dependencies
+- No new packages. Uses what is already installed: shadcn/ui (Radix), lucide-react (icons), react-hook-form + Zod (forms and validation), sonner (toasts).
+
+### F) Testing Notes
+- **Unit tests (Vitest):** the data store (load, save, first-start defaults, version, save failure), name validation (trim, length, uniqueness per level, case), and delete-with-reassignment rules.
+- **E2E (Playwright):** first start shows defaults, create/edit/move/delete flows, persistence after reload, and the mobile layout.
 
 ## QA Test Results
 _To be added by /qa_
