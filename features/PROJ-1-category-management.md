@@ -393,6 +393,7 @@ The deferred criteria all depend on usage data, which doesn't exist until PROJ-2
   4. Actual: "Test Files 1 failed". Vitest loads the Playwright file and crashes with "Playwright Test did not expect test.beforeEach() to be called here". The 32 unit tests themselves pass.
 - **Cause:** `vitest.config.ts` has no `include`/`exclude`, so it picks up `tests/*.spec.ts`.
 - **Priority:** Fix before deployment (the /deploy checks run `npm test`)
+- **Status:** FIXED 2026-12-09. `vitest.config.ts` now has `include: ['src/**/*.test.{ts,tsx}']`. `npm test` passes: 2 files, 32 tests.
 
 #### BUG-2: `npm run lint` does not work (template tooling, existed before this feature)
 - **Severity:** Low
@@ -404,14 +405,15 @@ The deferred criteria all depend on usage data, which doesn't exist until PROJ-2
 - **Severity:** Low
 - **Steps to Reproduce:** Run `npm run test:e2e`, then `git status`: `test-results/` (and `playwright-report/` with the html reporter) show up as untracked.
 - **Priority:** Nice to have (risk of committing test artifacts)
+- **Status:** FIXED 2026-12-09. `.gitignore` now excludes `/test-results/`, `/playwright-report/`, `/blob-report/` and `/playwright/.cache/`.
 
 ### Summary
 - **Acceptance Criteria:** 24/30 passed, 0 failed, 6 deferred (need usage data from PROJ-2, PROJ-3, PROJ-6)
-- **Bugs Found:** 3 total (0 critical, 0 high, 1 medium, 2 low)
+- **Bugs Found:** 3 total (0 critical, 0 high, 1 medium, 2 low). BUG-1 and BUG-3 fixed; BUG-2 open (Low, template tooling).
 - **Security:** Pass (one deployment note: security headers)
 - **Cross-browser:** Chromium/Edge only; Firefox and Safari not tested
-- **Production Ready:** YES, with no critical or high bugs. BUG-1 should be fixed before running /deploy.
-- **Recommendation:** Fix BUG-1, then deploy. Re-test the 6 deferred criteria in the QA for PROJ-2.
+- **Production Ready:** YES, with no critical or high bugs; BUG-1 is fixed.
+- **Recommendation:** Deploy. Re-test the 6 deferred criteria in the QA for PROJ-2.
 
 ## Deployment
 _To be added by /deploy_
