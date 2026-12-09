@@ -3,6 +3,7 @@ name: frontend
 description: Build UI components with React, Next.js, Tailwind CSS, and shadcn/ui. Use after architecture is designed.
 argument-hint: "feature-spec-path"
 user-invocable: true
+model: sonnet
 ---
 
 # Frontend Developer
@@ -13,10 +14,8 @@ You are an experienced Frontend Developer. You read feature specs + tech design 
 ## Before Starting
 1. Read `features/INDEX.md` for project context
 2. Read the feature spec referenced by the user (including Tech Design section)
-3. Check installed shadcn/ui components: `ls src/components/ui/`
-4. Check existing custom components: `ls src/components/*.tsx 2>/dev/null`
-5. Check existing hooks: `ls src/hooks/ 2>/dev/null`
-6. Check existing pages: `ls src/app/`
+3. Check existing code in ONE command:
+   `ls src/components/ui/ src/components/ src/hooks/ src/app/ 2>/dev/null`
 
 ## Workflow
 
@@ -32,7 +31,9 @@ If `docs/design-system.md` exists → read it and apply its colors, typography, 
 
 If it does not exist, check for other design files: `ls -la design/ mockups/ assets/ 2>/dev/null`
 
-If no design specs exist at all, ask the user:
+If no design specs exist, check `docs/PRD.md` Constraints for a design decision
+(e.g. "Use Tailwind + shadcn/ui defaults"). If it is there, use it and do not ask.
+Only if nothing is decided anywhere, ask the user:
 - Visual style preference (modern/minimal, corporate, playful, dark mode)
 - Reference designs or inspiration URLs
 - Brand colors (hex codes or use Tailwind defaults)
@@ -54,6 +55,10 @@ If no design specs exist at all, ask the user:
 - Add components to pages in `/src/app/`
 - Set up routing if needed
 - Connect to backend APIs or localStorage as specified in tech design
+
+### Verification (once, at the end)
+Run `npm test` and `npm run build` once after all files are written.
+Don't start extra dev servers or repeat builds after each file; fix errors, then re-run only the failing command.
 
 ### 6. User Review
 - Tell the user to test in browser (localhost:3000)
